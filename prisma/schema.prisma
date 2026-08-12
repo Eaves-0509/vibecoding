@@ -1,0 +1,105 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum ProjectVisibility { PRIVATE PUBLIC }
+enum CreditKind { CASH GIFT }
+enum TransactionType { RECHARGE CHECK_IN CONSUME REFUND REDEEM }
+enum ProviderStatus { ACTIVE DISABLED DEGRADED }
+
+model User {
+  id              String        @id @default(cuid())
+  email           String        @unique
+  passwordHash    String
+  displayName     String
+  roleId          String
+  cashBalance     Decimal       @default(0)
+  giftBalance     Decimal       @default(0)
+  createdAt       DateTime      @default(now())
+  projects        Project[]
+  transactions    Transaction[]
+  apiKeys         ApiKey[]
+  role            Role          @relation(fields: [roleId], references: [id])
+}
+
+model Role {
+  id                 String @id @default(cuid())
+  name               String @unique
+  modelGroups        String
+  priceMultiplier    Float  @default(1)
+  rateLimitPerMinute Int    @default(20)
+  concurrentLimit    Int    @default(2)
+  checkInAmount      Decimal @default(1)
+  users              User[]
+}
+
+model Project {
+  id         String            @id @default(cuid())
+  name       String
+  visibility ProjectVisibility @default(PRIVATE)
+  ownerId    String
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  owner      User              @relation(fields: [ownerId], references: [id])
+  versions   ProjectVersion[]
+}
+
+model ProjectVersion {
+  id        String   @id @default(cuid())
+  projectId String
+  label     String
+  filesJson String
+  createdAt DateTime @default(now())
+  project   Project  @relation(fields: [projectId], references: [id])
+}
+
+model Provider {
+  id         String         @id @default(cuid())
+  name       String         @unique
+  baseUrl    String
+  encryptedKeys String
+  status     ProviderStatus @default(ACTIVE)
+  priority   Int            @default(100)
+  weight     Int            @default(1)
+  models     Model[]
+  createdAt  DateTime       @default(now())
+}
+
+model Model {
+  id          String   @id @default(cuid())
+  providerId  String
+  publicName  String   @unique
+  upstreamId  String
+  inputPrice  Decimal
+  outputPrice Decimal
+  enabled     Boolean  @default(true)
+  provider    Provider @relation(fields: [providerId], references: [id])
+}
+
+model Transaction {
+  id        String          @id @default(cuid())
+  userId    String
+  kind      CreditKind
+  type      TransactionType
+  amount    Decimal
+  expiresAt DateTime?
+  detail    String?
+  createdAt DateTime        @default(now())
+  user      User            @relation(fields: [userId], references: [id])
+}
+
+model ApiKey {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  keyPrefix String
+  keyHash   String
+  createdAt DateTime @default(now())
+  lastUsedAt DateTime?
+  user      User     @relation(fields: [userId], references: [id])
+}
